@@ -78,6 +78,7 @@ import com.group1.classcue.ui.theme.AncizarSans
 import com.group1.classcue.ui.theme.ChipGray
 import com.group1.classcue.ui.theme.Cream
 import com.group1.classcue.ui.theme.Danger
+import com.group1.classcue.ui.theme.DangerLight
 import com.group1.classcue.ui.theme.FieldFill
 import com.group1.classcue.ui.theme.Ink
 import com.group1.classcue.ui.theme.Muted
@@ -154,6 +155,8 @@ fun EditClassScreen(vm: AppViewModel, nav: NavHostController, subjectId: Long) {
     LaunchedEffect(Unit) { if (!isEdit && initialPrint == null) initialPrint = fingerprint() }
     val hasChanges = initialPrint != null && fingerprint() != initialPrint
     var askDiscard by remember { mutableStateOf(false) }
+    // Which "Schedule N" block the user wants to remove (null = none, no popup).
+    var removeIndex by remember { mutableStateOf<Int?>(null) }
 
     // Back gesture / Back button / green arrow: ask first if something changed.
     // (Android does not let apps stop the Home button; the form is kept instead, see rememberSaveable.)
@@ -265,7 +268,7 @@ fun EditClassScreen(vm: AppViewModel, nav: NavHostController, subjectId: Long) {
                     if (new.days != 0) errors.remove("days$i")
                     if (new.start != null && new.end != null) errors.remove("time$i")
                 },
-                onRemove = { blocks.removeAt(i); errors.clear() },
+                onRemove = { removeIndex = i }, // ask first (see dialog below)
                 pickTime = { initial, onPicked -> timeRequest = (initial ?: (8 * 60)) to onPicked },
             )
             Spacer(Modifier.height(12.dp))
@@ -360,6 +363,34 @@ fun EditClassScreen(vm: AppViewModel, nav: NavHostController, subjectId: Long) {
             onDismiss = { timeRequest = null },
             onConfirm = { onPicked(it); timeRequest = null },
         )
+    }
+
+    // "Remove Schedule N?" confirmation for the trash icon on a schedule block.
+    removeIndex?.let { index ->
+        val b = blocks.getOrNull(index)
+        if (b == null) {
+            removeIndex = null
+        } else {
+            val days = Days.list(b.days).joinToString(", ") { Days.ABBR[it - 1] }
+            val time = if (b.start != null && b.end != null) "${formatTime(b.start)} - ${formatTime(b.end)}" else ""
+            val summary = listOf(days, time).filter { it.isNotBlank() }.joinToString(" · ")
+            ConfirmDialog(
+                icon = Icons.Outlined.Delete,
+                iconTint = Danger,
+                iconBackground = DangerLight,
+                title = "Remove Schedule ${index + 1}?",
+                message = (if (summary.isBlank()) "This schedule" else "This schedule ($summary)") +
+                    " will be removed from the class. Press Save Class to keep the change.",
+                confirmText = "Remove",
+                confirmDanger = true,
+                onConfirm = {
+                    blocks.removeAt(index)
+                    errors.clear()
+                    removeIndex = null
+                },
+                onDismiss = { removeIndex = null },
+            )
+        }
     }
 
     if (askDiscard) {
