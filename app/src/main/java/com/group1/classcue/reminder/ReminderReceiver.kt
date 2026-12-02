@@ -27,11 +27,13 @@ class ReminderReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val settings = SettingsStore(context).load()
+                val store = SettingsStore(context)
+                val settings = store.load()
                 val subject = AppDatabase.get(context).classDao().get(subjectId)
                 val schedule = subject?.schedules?.firstOrNull { it.id == scheduleId }
                 if (settings.enabled && subject != null && schedule != null) {
                     Notifications.show(context, subject.subject, schedule, day, settings.classMode)
+                    store.markShownToday(ReminderScheduler.requestCode(scheduleId, day))
                 }
                 // A normal reminder just rang: schedule next week's one.
                 if (intent.action == ReminderScheduler.ACTION_REMIND) {

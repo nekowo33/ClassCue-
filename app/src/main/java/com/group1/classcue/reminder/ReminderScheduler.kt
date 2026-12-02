@@ -50,8 +50,12 @@ object ReminderScheduler {
             for (c in AppDatabase.get(context).classDao().getAll()) {
                 for (s in c.schedules) {
                     for (day in Days.list(s.days)) {
-                        val time = nextReminderTime(now, day, s.startMinute, c.subject.remindMinutes)
                         val code = requestCode(s.id, day)
+                        // Late reminder allowed only if this meeting's reminder wasn't shown yet today.
+                        val time = nextReminderTime(
+                            now, day, s.startMinute, c.subject.remindMinutes,
+                            allowLate = !store.wasShownToday(code),
+                        )
                         setAlarm(context, time, reminderIntent(context, ACTION_REMIND, code, c.subject.id, s.id, day))
                         codes += code
                     }

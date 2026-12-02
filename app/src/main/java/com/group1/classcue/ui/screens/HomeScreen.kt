@@ -25,6 +25,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.WarningAmber
+import com.group1.classcue.ui.rememberBackgroundAllowed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,6 +80,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
     val nowMin = minuteOfDay(now)
     val today = now.dayOfWeek.value
     var showTomorrow by rememberSaveable { mutableStateOf(false) }
+    val backgroundAllowed = rememberBackgroundAllowed()
 
     val todays = occurrencesOn(classes, today)
     val current = todays.firstOrNull { nowMin >= it.start && nowMin < it.end }
@@ -120,6 +123,25 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
                 fontSize = 20.sp, color = Ink,
             )
             Spacer(Modifier.height(16.dp))
+
+            // Shown until ClassCue may run in the background (otherwise reminders can be late).
+            if (!backgroundAllowed) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(YellowBright)
+                        .clickable { nav.navigate(Routes.BACKGROUND) }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.WarningAmber, null, tint = OliveDark)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Reminders may be late — tap to fix", fontSize = 16.sp, color = OliveDark, modifier = Modifier.weight(1f))
+                    Text("Fix", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = OliveDark)
+                }
+                Spacer(Modifier.height(16.dp))
+            }
 
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 CurrentClassCard(current, nowMin, Modifier.weight(1f).fillMaxHeight()) {

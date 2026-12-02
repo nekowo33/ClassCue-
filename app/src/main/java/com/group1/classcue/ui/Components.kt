@@ -41,7 +41,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.group1.classcue.reminder.BackgroundHelper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -124,6 +130,25 @@ fun DiscardDialog(message: String, onDiscard: () -> Unit, onKeepEditing: () -> U
         onDismiss = onKeepEditing,
         dismissText = "Keep editing",
     )
+}
+
+/**
+ * Is ClassCue allowed to run in the background? Re-checked every time the screen comes back
+ * (e.g. after the user returns from Android's popup or the phone's settings).
+ */
+@Composable
+fun rememberBackgroundAllowed(): Boolean {
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(BackgroundHelper.isAllowed(context)) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) allowed = BackgroundHelper.isAllowed(context)
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    return allowed
 }
 
 /** The current time, refreshed every 15 seconds so countdowns stay correct. */

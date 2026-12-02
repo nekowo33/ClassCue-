@@ -236,13 +236,18 @@ fun EditClassScreen(vm: AppViewModel, nav: NavHostController, subjectId: Long) {
         if (overlap != null) overlapWith = overlap else doSave()
     }
 
+    // Outer column: the scrolling form on top, the "Save Class" button pinned at the bottom.
     Column(
         Modifier
             .fillMaxSize()
             .background(Cream)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .imePadding()
+            .imePadding(), // the pinned button moves up above the keyboard
+    ) {
+    Column(
+        Modifier
+            .weight(1f)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp),
     ) {
@@ -346,14 +351,23 @@ fun EditClassScreen(vm: AppViewModel, nav: NavHostController, subjectId: Long) {
                 modifier = Modifier.padding(top = 6.dp, start = 4.dp),
             )
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
+    }
 
+    // Floating "Save Class" button: always visible, no need to scroll down.
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(Cream)
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+    ) {
         Button(
             onClick = { if (!saving) validateAndSave() },
             modifier = Modifier.fillMaxWidth().height(58.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Olive, contentColor = Color.White),
+            elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
         ) { Text("Save Class", fontSize = 22.sp) }
-        Spacer(Modifier.height(28.dp))
+    }
     }
 
     timeRequest?.let { (initial, onPicked) ->

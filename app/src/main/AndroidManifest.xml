@@ -11,6 +11,8 @@
     <!-- Re-schedule reminders after the phone restarts -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Lets the app show Android's "stop optimizing battery for ClassCue?" popup -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:name=".ClassCueApp"

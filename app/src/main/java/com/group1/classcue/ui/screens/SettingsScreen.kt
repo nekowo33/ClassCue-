@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -59,7 +60,11 @@ import com.group1.classcue.data.ReminderSettings
 import com.group1.classcue.reminder.Notifications
 import com.group1.classcue.ui.AppViewModel
 import com.group1.classcue.ui.BottomNav
+import com.group1.classcue.reminder.BackgroundHelper
 import com.group1.classcue.ui.DiscardDialog
+import com.group1.classcue.ui.Routes
+import com.group1.classcue.ui.rememberBackgroundAllowed
+import com.group1.classcue.ui.theme.YellowBright
 import com.group1.classcue.ui.Tab
 import com.group1.classcue.ui.goToTab
 import com.group1.classcue.ui.theme.Cream
@@ -102,11 +107,15 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
     }
     BackHandler(enabled = hasChanges) { pendingLeave = { nav.popBackStack() } }
 
-    // Is notification permission on? Re-check whenever the user comes back to this screen.
+    // Is notification permission on? Is ClassCue allowed to run in the background?
+    // Re-check whenever the user comes back to this screen (e.g. from the phone's settings).
+    val backgroundAllowed = rememberBackgroundAllowed()
     var canNotify by remember { mutableStateOf(Notifications.canNotify(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
-        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) canNotify = Notifications.canNotify(context) }
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) canNotify = Notifications.canNotify(context)
+        }
         lifecycleOwner.lifecycle.addObserver(obs)
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
@@ -127,7 +136,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                 .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 120.dp),
+                .padding(bottom = 200.dp), // room for the floating Save button + bottom bar
         ) {
             Spacer(Modifier.height(24.dp))
             Text("Reminder Settings", fontSize = 40.sp, color = Ink)
@@ -229,32 +238,47 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                     )
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
 
-            Button(
-                onClick = {
-                    var chosen = minutes
-                    if (custom) {
-                        val n = customText.toIntOrNull()
-                        if (n == null || n !in 1..120) {
-                            customError = true
-                            return@Button
-                        }
-                        chosen = n
-                    }
-                    vm.saveSettings(ReminderSettings(enabled, chosen, mode))
-                    Toast.makeText(context, "Settings saved", Toast.LENGTH_SHORT).show()
-                },
-                modifier = Modifier.fillMaxWidth().height(64.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Olive, contentColor = Color.White),
-                shape = RoundedCornerShape(32.dp),
-            ) { Text("Save Settings", fontSize = 26.sp) }
+            // Status of "Keep reminders on time" (background permission). Fix opens the same setup step.
+            BackgroundStatusCard(allowed = backgroundAllowed, onFix = { nav.navigate(Routes.BACKGROUND) })
         }
-        BottomNav(
-            Tab.SETTINGS,
-            { tab -> if (tab != Tab.SETTINGS) leave { nav.goToTab(tab) } },
-            Modifier.align(Alignment.BottomCenter),
-        )
+
+        // Floating "Save Settings" button + bottom bar: always visible, no need to scroll down.
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Cream.copy(alpha = 0f), Cream)))
+                    .padding(start = 20.dp, end = 20.dp, top = 16.dp),
+            ) {
+                Button(
+                    onClick = {
+                        var chosen = minutes
+                        if (custom) {
+                            val n = customText.toIntOrNull()
+                            if (n == null || n !in 1..120) {
+                                customError = true
+                                Toast.makeText(context, "Custom time must be 1 to 120 minutes", Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
+                            chosen = n
+                        }
+                        vm.saveSettings(ReminderSettings(enabled, chosen, mode))
+                        Toast.makeText(context, "Settings saved", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth().height(60.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Olive, contentColor = Color.White),
+                    shape = RoundedCornerShape(30.dp),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
+                ) { Text("Save Settings", fontSize = 24.sp) }
+            }
+            BottomNav(
+                Tab.SETTINGS,
+                { tab -> if (tab != Tab.SETTINGS) leave { nav.goToTab(tab) } },
+                Modifier.background(Cream),
+            )
+        }
     }
 
     pendingLeave?.let { go ->
@@ -266,6 +290,45 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                 go()
             },
             onKeepEditing = { pendingLeave = null },
+        )
+    }
+}
+
+/**
+ * Status line for "Keep reminders on time": ✓ when ClassCue may run in the background,
+ * otherwise a warning with a Fix button (opens the same step as the first-launch setup).
+ */
+@Composable
+private fun BackgroundStatusCard(allowed: Boolean, onFix: () -> Unit) {
+    // Allowed on a normal phone: nothing left to do. On Oppo/Xiaomi-type phones keep a way
+    // back to the extra "Allow background activity / Auto launch" steps.
+    val showButton = !allowed || BackgroundHelper.isStrictBrand()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (allowed) Color.White else YellowBright)
+            .clickable(enabled = showButton, onClick = onFix)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Keep reminders on time", fontSize = 17.sp, color = Ink)
+            Text(
+                if (allowed) "✓ ClassCue can run in the background"
+                else "Not allowed yet — reminders may be late when ClassCue is closed",
+                fontSize = 14.sp, color = if (allowed) OliveDark else Muted,
+            )
+        }
+        if (!showButton) return@Row
+        Spacer(Modifier.width(12.dp))
+        Text(
+            if (allowed) "View" else "Fix",
+            fontSize = 15.sp, color = Color.White,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(OliveDark)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         )
     }
 }

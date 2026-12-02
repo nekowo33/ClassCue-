@@ -42,6 +42,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val onboardingDone get() = settingsStore.onboardingDone
     fun finishOnboarding() { settingsStore.onboardingDone = true }
 
+    /** "Keep reminders on time" step: shown once, including for people who installed an older version. */
+    val backgroundStepShown get() = settingsStore.backgroundStepShown
+    fun markBackgroundStepShown() { settingsStore.backgroundStepShown = true }
+
     init {
         // Make sure all reminders are scheduled whenever the app opens.
         viewModelScope.launch { ReminderScheduler.rescheduleAll(getApplication()) }
@@ -105,8 +109,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun nextReminderLabel(remindMinutes: Int, schedules: List<ScheduleEntity>): String {
         val now = LocalDateTime.now()
         val next = schedules.flatMap { s ->
-            Days.list(s.days).map { d -> nextReminderTime(now, d, s.startMinute, remindMinutes) }
+            Days.list(s.days).map { d -> nextReminderTime(now, d, s.startMinute, remindMinutes, allowLate = true) }
         }.minOrNull() ?: return "-"
+        if (java.time.Duration.between(now, next).seconds < 60) return "right now (class starts soon)"
         val fmt = when (next.toLocalDate()) {
             now.toLocalDate() -> "'today' h:mm a"
             now.toLocalDate().plusDays(1) -> "'tomorrow' h:mm a"

@@ -68,13 +68,21 @@ fun minuteOfDay(t: LocalDateTime) = t.hour * 60 + t.minute
 /**
  * When should the next reminder ring for a class on [day] at [startMinute]?
  * Looks up to two weeks ahead and returns the first reminder time that is still in the future.
+ *
+ * Late reminder: if the reminder time has already passed but the class has NOT started yet
+ * (e.g. it's 8:55, class at 9:00, remind 10 min before), and [allowLate] is true,
+ * the reminder is sent right away instead of skipping to next week.
  */
-fun nextReminderTime(now: LocalDateTime, day: Int, startMinute: Int, remindMinutes: Int): LocalDateTime {
+fun nextReminderTime(
+    now: LocalDateTime, day: Int, startMinute: Int, remindMinutes: Int, allowLate: Boolean = false,
+): LocalDateTime {
     for (offset in 0..14L) {
         val date = now.toLocalDate().plusDays(offset)
         if (date.dayOfWeek.value != day) continue
-        val remindAt = date.atStartOfDay().plusMinutes(startMinute.toLong() - remindMinutes)
+        val classStart = date.atStartOfDay().plusMinutes(startMinute.toLong())
+        val remindAt = classStart.minusMinutes(remindMinutes.toLong())
         if (remindAt.isAfter(now)) return remindAt
+        if (allowLate && classStart.isAfter(now)) return now.plusSeconds(3)
     }
     return now.plusWeeks(1) // not reached
 }

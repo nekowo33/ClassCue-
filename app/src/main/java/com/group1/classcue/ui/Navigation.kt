@@ -2,6 +2,10 @@ package com.group1.classcue.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import com.group1.classcue.reminder.BackgroundHelper
+import com.group1.classcue.ui.screens.BackgroundScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -24,6 +28,8 @@ object Routes {
     const val SPLASH = "splash"
     const val WELCOME = "welcome"
     const val PERMISSION = "permission"
+    const val BACKGROUND_SETUP = "background_setup" // part of first-launch setup
+    const val BACKGROUND = "background"             // opened later from Home banner / Settings
     const val HOME = "home"
     const val SCHEDULE = "schedule"
     const val SEARCH = "search"
@@ -53,7 +59,20 @@ fun NavHostController.goToTab(tab: Tab) {
 fun ClassCueNavHost(openSubjectId: Long?, onOpenedSubject: () -> Unit) {
     val nav = rememberNavController()
     val vm: AppViewModel = viewModel()
-    val start = if (vm.onboardingDone) Routes.HOME else Routes.SPLASH
+    val context = LocalContext.current
+    val start = remember {
+        when {
+            !vm.onboardingDone -> Routes.SPLASH
+            // Installed before this step existed and not allowed yet: show it once.
+            !vm.backgroundStepShown && !BackgroundHelper.isAllowed(context) -> Routes.BACKGROUND_SETUP
+            else -> Routes.HOME
+        }
+    }
+    val finishSetup: () -> Unit = {
+        vm.markBackgroundStepShown()
+        vm.finishOnboarding()
+        nav.navigate(Routes.HOME) { popUpTo(0) { inclusive = true } }
+    }
 
     NavHost(navController = nav, startDestination = start) {
         // First launch only: Splash -> Welcome -> Allow reminders -> Home
@@ -67,8 +86,15 @@ fun ClassCueNavHost(openSubjectId: Long?, onOpenedSubject: () -> Unit) {
         }
         composable(Routes.PERMISSION) {
             PermissionScreen(onDone = {
-                vm.finishOnboarding()
-                nav.navigate(Routes.HOME) { popUpTo(0) { inclusive = true } }
+                if (BackgroundHelper.isAllowed(context) && !BackgroundHelper.isStrictBrand()) finishSetup()
+                else nav.navigate(Routes.BACKGROUND_SETUP)
+            })
+        }
+        composable(Routes.BACKGROUND_SETUP) { BackgroundScreen(onDone = finishSetup) }
+        composable(Routes.BACKGROUND) {
+            BackgroundScreen(onDone = {
+                vm.markBackgroundStepShown()
+                nav.popBackStack(Routes.BACKGROUND, inclusive = true)
             })
         }
 
